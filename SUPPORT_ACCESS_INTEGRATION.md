@@ -5,3 +5,5 @@ Staged additional guards: business summary and HTTP/business failure simulation 
 Java exception simulator now uses the same mutation guard; five known support pages have server-side page authorization. The login shell /support.html remains reachable. Code search returned no results and is not proof of complete route coverage; inventory and canonical/encoded path tests remain necessary. Standalone AutoSys, central dashboard, full CI and release verification remain outstanding.
 
 Central directory uses an independent SUPPORT_DASHBOARD session and explicit grant. Customer entry points remain public. Existing directory cards remain visible to authorized directory users; destination grants are independently enforced, not per-card filtered. No SSO or deployment. Verify browser behavior and guide links, route aliases and CI before release.
+
+Production main navigation changes reconciled in 86b6ad7; merge parent records the integrated main history. No production merge or deployment.
