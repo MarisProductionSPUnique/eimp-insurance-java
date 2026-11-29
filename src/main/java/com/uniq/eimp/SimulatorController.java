@@ -15,8 +15,7 @@ public class SimulatorController {
  private long lastRun;
  @PostMapping("/http/{code}")
  public synchronized ResponseEntity<Map<String,Object>> simulate(@PathVariable int code,HttpServletRequest request){
-  var session=request.getSession(false);
-  if(session==null||!(session.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+  SupportPermissions.write(request,"EIMP_SUPPORT");
   if(!CODES.contains(code))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   long now=System.nanoTime();
   if(lastRun!=0&&now-lastRun<1000000000L)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
