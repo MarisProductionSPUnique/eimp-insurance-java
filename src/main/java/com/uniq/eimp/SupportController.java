@@ -13,44 +13,41 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/support")
 public class SupportController {
- @Value("${EIMP_SUPPORT_USERNAME:support}") private String username;
- @Value("${EIMP_SUPPORT_PASSWORD:}") private String password;
- public record Login(String username,String password){}
+ public record Login(String username,String password,String role){}
  private final ApiMetricsFilter apiMetrics;
  private final AccessLogFilter accessLogs;
  public SupportController(ApiMetricsFilter apiMetrics,AccessLogFilter accessLogs){this.apiMetrics=apiMetrics;this.accessLogs=accessLogs;}
- @GetMapping("/logs") public java.util.List<AccessLogFilter.Entry> logs(HttpServletRequest request,@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="") String level,@RequestParam(defaultValue="15") int minutes){authorize(request);return accessLogs.search(keyword,level,minutes);}
- @GetMapping("/api-metrics") public java.util.List<Map<String,Object>> apiMetrics(HttpServletRequest request){authorize(request);return apiMetrics.snapshot();}
- private int failures;
- private Instant blocked=Instant.EPOCH;
- @PostMapping("/login")
- public synchronized Map<String,String> login(@RequestBody Login input,HttpServletRequest request){
-  if(password.length()<16)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Support account not configured");
-  if(Instant.now().isBefore(blocked))throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
-  if(!username.equals(input.username())||input.password()==null||input.password().length()>256||!MessageDigest.isEqual(password.getBytes(StandardCharsets.UTF_8),input.password().getBytes(StandardCharsets.UTF_8))){
-   if(++failures>=5){blocked=Instant.now().plusSeconds(60);failures=0;}
-   throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-  }
-  failures=0;var old=request.getSession(false);if(old!=null)old.invalidate();
-  var session=request.getSession(true);session.setMaxInactiveInterval(1800);session.setAttribute("supportExpiry",Instant.now().plusSeconds(3600));
-  return Map.of("username",username,"role","SUPPORT");
+ @GetMapping("/logs") public java.util.List<AccessLogFilter.Entry> logs(HttpServletRequest request,@RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="") String level,@RequestParam(defaultValue="15") int minutes){authorize(request,"EIMP_SPLUNK");return accessLogs.search(keyword,level,minutes);}
+ @GetMapping("/api-metrics") public java.util.List<Map<String,Object>> apiMetrics(HttpServletRequest request){authorize(request,"API_MONITOR");return apiMetrics.snapshot();}
+ @PostMapping(value="/login",consumes="application/json")
+ public Map<String,String> login(@RequestBody Login input,HttpServletRequest request){
+  if(input.role()==null||!SupportHubClient.ROLES.contains(input.role()))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+  long id=SupportHubClient.login("EIMP_SUPPORT",input.role(),input.username(),input.password());
+  var session=request.getSession(true);request.changeSessionId();
+  session.setAttribute("supportExpiry",Instant.now().plusSeconds(1800));
+  session.setAttribute("supportUser",id);session.setAttribute("supportUsername",input.username());session.setAttribute("supportRole",input.role());
+  return Map.of("username",input.username(),"role",input.role());
  }
- private void authorize(HttpServletRequest request){
+ static boolean authorized(HttpServletRequest request,String app){
   var session=request.getSession(false);
-  if(session==null||!(session.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+  if(session==null||!(session.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry)||!(session.getAttribute("supportUser") instanceof Long id)||!(session.getAttribute("supportRole") instanceof String role))return false;
+  return SupportHubClient.allowed("EIMP_SUPPORT",role,id)&&(app.equals("EIMP_SUPPORT")||SupportHubClient.allowed(app,role,id));
+ }
+ private void authorize(HttpServletRequest request,String app){
+  if(!authorized(request,app))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
  }
  @GetMapping("/health")
  public Map<String,Object> health(HttpServletRequest request){
-  authorize(request);
-  return Map.of("application","EIMP","status","UP","uptimeSeconds",ManagementFactory.getRuntimeMXBean().getUptime()/1000,"database","NOT_CONFIGURED","timestamp",Instant.now().toString(),"username",username);
+  authorize(request,"EIMP_SUPPORT");
+  return Map.of("application","EIMP","status","UP","uptimeSeconds",ManagementFactory.getRuntimeMXBean().getUptime()/1000,"database","NOT_CONFIGURED","timestamp",Instant.now().toString(),"username",request.getSession(false).getAttribute("supportUsername"),"role",request.getSession(false).getAttribute("supportRole"));
  }
- @PostMapping("/logout")
+ @PostMapping(value="/logout",consumes="application/json")
  @ResponseStatus(HttpStatus.NO_CONTENT)
- public void logout(HttpServletRequest request){authorize(request);request.getSession(false).invalidate();}
+ public void logout(HttpServletRequest request){var session=request.getSession(false);if(session!=null)for(String name:java.util.List.of("supportExpiry","supportUser","supportUsername","supportRole"))session.removeAttribute(name);}
 
  @GetMapping("/metrics")
  public Map<String,Object> metrics(HttpServletRequest request){
-  authorize(request);
+  authorize(request,"EIMP_GRAFANA");
   var result=new java.util.LinkedHashMap<String,Object>();
   var heap=ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
   var threads=ManagementFactory.getThreadMXBean();

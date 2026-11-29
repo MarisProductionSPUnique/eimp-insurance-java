@@ -12,8 +12,7 @@ public class ExceptionSimulatorController {
  private long lastRun;
  @PostMapping("/{type}")
  public synchronized ResponseEntity<Map<String,Object>> simulate(@PathVariable String type,HttpServletRequest request){
-  var session=request.getSession(false);
-  if(session==null||!(session.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+  SupportPermissions.write(request,"EIMP_SUPPORT");
   Exception error=switch(type){
    case "null-pointer" -> new NullPointerException("Training: missing customer object");
    case "sql" -> new java.sql.SQLException("Training: database operation failed");

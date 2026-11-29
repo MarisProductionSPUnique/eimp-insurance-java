@@ -13,8 +13,7 @@ public class BusinessMonitorController {
  public BusinessMonitorController(PolicyController policies,ClaimController claims){this.policies=policies;this.claims=claims;}
  @GetMapping
  public Map<String,Object> summary(HttpServletRequest request){
-  var session=request.getSession(false);
-  if(session==null||!(session.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+  SupportPermissions.read(request,"EIMP_SUPPORT");
   return Map.of("policies",policies.businessSummary(),"claims",claims.businessSummary(),"timestamp",Instant.now().toString(),"storage","IN_MEMORY");
  }
 }

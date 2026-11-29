@@ -13,8 +13,7 @@ public class BusinessFailureSimulator {
  private Instant last=Instant.EPOCH;
  @PostMapping("/{category}/{reason}")
  public synchronized ResponseEntity<Map<String,Object>> simulate(@PathVariable String category,@PathVariable String reason,HttpServletRequest request){
- var session=request.getSession(false);
- if(session==null||!(session.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+ SupportPermissions.write(request,"EIMP_SUPPORT");
  if(!Set.of("payment","settlement").contains(category)||!Set.of("timeout","unavailable","database").contains(reason))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
  var now=Instant.now();if(now.isBefore(last.plusSeconds(1)))throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);last=now;
  events.addFirst(new Failure(now,category,reason));while(events.size()>2000)events.removeLast();

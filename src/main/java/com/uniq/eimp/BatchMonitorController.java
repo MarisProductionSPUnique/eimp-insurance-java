@@ -26,10 +26,10 @@ public class BatchMonitorController {
  private final Map<String,Job> jobs=new LinkedHashMap<>();
  public BatchMonitorController(){for(int g=1;g<=5;g++)for(int j=1;j<=6;j++){String id=id(g,j);jobs.put(id,new Job(id,GROUPS.get(g-1)+"_"+STEPS.get(j-1),j==1?"":id(g,j-1),"WAITING",Instant.now()));}}
  private static String id(int g,int j){return "EIMP_BATCH_%02d_JOB_%02d".formatted(g,j);}
- private void authorize(HttpServletRequest request){var s=request.getSession(false);if(s==null||!(s.getAttribute("supportExpiry") instanceof Instant expiry)||!Instant.now().isBefore(expiry))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);}
+ private void authorize(HttpServletRequest request){SupportPermissions.read(request,"AUTOSYS");}
  @GetMapping public synchronized Map<String,Object> list(HttpServletRequest request){authorize(request);return Map.of("simulation",true,"jobs",List.copyOf(jobs.values()));}
  @PostMapping("/{id}/{action}") public synchronized Map<String,Object> action(@PathVariable String id,@PathVariable String action,HttpServletRequest request){
- authorize(request);return transition(id,action);}
+ SupportPermissions.write(request,"AUTOSYS");return transition(id,action);}
  private Map<String,Object> transition(String id,String action){var j=jobs.get(id);if(j==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND);
  String next=switch(action){
  case "start" -> {if(!Set.of("WAITING","FAILED","STOPPED").contains(j.status())||(!j.dependency().isEmpty()&&!"SUCCESS".equals(jobs.get(j.dependency()).status())))throw new ResponseStatusException(HttpStatus.CONFLICT,"Dependency or state not ready");yield "RUNNING";}
