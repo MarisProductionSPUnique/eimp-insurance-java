@@ -20,11 +20,12 @@ public class CustomerController {
   return profile(i);
  }
  private Profile profile(AccessHubClient.Identity i){return new Profile("EIMP-AH-"+i.id(),i.name(),i.email());}
- @GetMapping("/me") public Profile me(HttpServletRequest request){
+ @GetMapping("/me") public Profile me(HttpServletRequest request){return profile(requireCustomer(request));}
+ AccessHubClient.Identity requireCustomer(HttpServletRequest request){
   var s=request.getSession(false);
   if(s==null||!(s.getAttribute("eimpCustomer") instanceof AccessHubClient.Identity i)||!"CUSTOMER".equals(i.role())||!(s.getAttribute("eimpCustomerExpiry") instanceof Instant e)||!e.isAfter(Instant.now()))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
   if(!hub.allowed(i)){s.invalidate();throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Access inactive");}
-  return profile(i);
+  return i;
  }
  @PostMapping("/logout") @ResponseStatus(HttpStatus.NO_CONTENT) public void logout(HttpServletRequest request){var s=request.getSession(false);if(s!=null)s.invalidate();}
 }

@@ -27,6 +27,19 @@ class AccessHubAuthorizationTest {
   when(hub.allowed(i)).thenReturn(false);
   assertEquals(403,assertThrows(ResponseStatusException.class,()->e.me(req)).getStatusCode().value());
  }
+ @Test void claimsOfficerCannotUnderwriteAndRevokedAccessEndsSession(){
+  var hub=mock(AccessHubClient.class);
+  var controller=new EmployeeController(hub);
+  var request=new MockHttpServletRequest();
+  var officer=new AccessHubClient.Identity(9L,"claims","Claims Officer","claims@example.test","CLAIMS_OFFICER");
+  when(hub.login("claims","password","CLAIMS_OFFICER")).thenReturn(officer);
+  when(hub.allowed(officer)).thenReturn(true,false);
+  assertEquals("CLAIMS_OFFICER",controller.claimsLogin(new EmployeeController.Login("claims","password"),request).role());
+  assertEquals(403,assertThrows(ResponseStatusException.class,()->controller.me(request)).getStatusCode().value());
+  assertEquals(officer,controller.requireRole(request,"CLAIMS_OFFICER"));
+  assertEquals(403,assertThrows(ResponseStatusException.class,()->controller.requireRole(request,"CLAIMS_OFFICER")).getStatusCode().value());
+  assertEquals(401,assertThrows(ResponseStatusException.class,()->controller.requireRole(request,"CLAIMS_OFFICER")).getStatusCode().value());
+ }
  @Test void oldSessionsDeniedAndClaimsRoleNotImplicit(){
   var hub=mock(AccessHubClient.class);var c=new CustomerController(hub);var e=new EmployeeController(hub);
   var req=new MockHttpServletRequest();req.getSession().setAttribute("customerEmail","demo@example.test");req.getSession().setAttribute("employeeRole","UNDERWRITER");
