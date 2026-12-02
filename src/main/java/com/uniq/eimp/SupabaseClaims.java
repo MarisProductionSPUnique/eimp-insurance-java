@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -14,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 class SupabaseClaims {
+    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(SupabaseClaims.class);
     record PolicyOption(String policyId, String productCode) {}
 
     private static final String MAPPED_CUSTOMER = """
@@ -107,6 +109,9 @@ class SupabaseClaims {
     private ResponseStatusException failure(SQLException error) {
         if ("42501".equals(error.getSQLState())) return new ResponseStatusException(HttpStatus.FORBIDDEN, "Policy or customer access unavailable");
         if ("22023".equals(error.getSQLState())) return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid incident details or available coverage exceeded");
+        var cause = error.getCause();
+        LOG.warn("Claims database request failed: SQLState={}, cause={}", error.getSQLState(),
+                cause == null ? error.getClass().getSimpleName() : cause.getClass().getSimpleName());
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Claim database unavailable");
     }
 
