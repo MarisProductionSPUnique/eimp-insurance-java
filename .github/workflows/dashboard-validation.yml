@@ -20,11 +20,24 @@ jobs:
           root=pathlib.Path('src/main/resources/static')
           d=(root/'application-dashboard.html').read_text()
           g=(root/'functionality-guide.html').read_text()
-          rows=json.loads(re.search(r'const data=(.*?);const access=',d,re.S)[1])
-          access=json.loads(re.search(r'const access=(.*?);function render',d,re.S)[1])
+          def entries(name):
+              rows=json.loads(re.search(rf'\bconst {name}=(\[.*?\]);',d,re.S)[1])
+              for call in re.finditer(rf'\b{name}\.push\((.*?)\);',d,re.S):
+                  rows.extend(json.loads('['+call[1]+']'))
+              return rows
+          rows,access=entries('data'),entries('access')
           guides=json.loads(re.search(r'const guides=(.*?);const g=',g,re.S)[1])
           assert len(rows)==len(access)==len(set(r[3] for r in rows))
-          assert all(r[3] in guides or r[3] in ('https://ibs-banking-webserver.onrender.com','https://ibs-banking-appserver.onrender.com') for r in rows)
+          other_guide_urls={
+              'https://ibs-banking-webserver.onrender.com',
+              'https://ibs-banking-appserver.onrender.com',
+              'https://accesshub-povv.onrender.com/',
+              'https://accesshub-povv.onrender.com/guide',
+              'https://support-access-hub.onrender.com/',
+              'https://ibs-eimp-training-terminal.onrender.com/unix',
+              'https://ibs-eimp-training-terminal.onrender.com/sql',
+          }
+          assert all(r[3] in guides or r[3] in other_guide_urls for r in rows)
           for page in (d,g):
               for script in re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>',page,re.S|re.I):
                   with tempfile.NamedTemporaryFile(suffix='.js',mode='w') as f:
