@@ -34,7 +34,7 @@ jobs:
               'https://accesshub-povv.onrender.com/',
               'https://accesshub-povv.onrender.com/guide',
               'https://support-access-hub.onrender.com/',
-              'https://ibs-eimp-training-terminal.onrender.com/unix',
+              'https://support-access-hub.onrender.com/unix',
               'https://ibs-eimp-training-terminal.onrender.com/sql',
           }
           assert all(r[3] in guides or r[3] in other_guide_urls for r in rows)
