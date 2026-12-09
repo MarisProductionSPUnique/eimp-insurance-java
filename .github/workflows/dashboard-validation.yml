@@ -36,6 +36,7 @@ jobs:
               'https://support-access-hub.onrender.com/',
               'https://support-access-hub.onrender.com/unix',
               'https://ibs-eimp-training-terminal.onrender.com/sql',
+              '/placement.html',
           }
           assert all(r[3] in guides or r[3] in other_guide_urls for r in rows)
           for page in (d,g):
@@ -44,3 +45,10 @@ jobs:
                       f.write(script);f.flush()
                       subprocess.run(['node','--check',f.name],check=True)
           PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: mvn --batch-mode verify
+      - name: Verify the EIMP live log feeds
+        run: python3 tools/eimp_log_feed_smoke.py
