@@ -36,6 +36,7 @@ jobs:
               'https://support-access-hub.onrender.com/',
               'https://support-access-hub.onrender.com/unix',
               'https://ibs-eimp-training-terminal.onrender.com/sql',
+              '/placement.html',
           }
           assert all(r[3] in guides or r[3] in other_guide_urls for r in rows)
           for page in (d,g):
