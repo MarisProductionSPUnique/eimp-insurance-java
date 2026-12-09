@@ -44,3 +44,10 @@ jobs:
                       f.write(script);f.flush()
                       subprocess.run(['node','--check',f.name],check=True)
           PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: mvn --batch-mode verify
+      - name: Verify the EIMP live log feeds
+        run: python3 tools/eimp_log_feed_smoke.py
