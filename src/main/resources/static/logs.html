@@ -1,5 +1,102 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EIMP Log Explorer</title><style>body{margin:0;background:#111820;color:#e1e8ef;font:14px system-ui}header{padding:20px;background:#202b36}h1{margin:0;color:#8ed15d}main{padding:20px;max-width:1500px;margin:auto}a{color:#8cc9ff}input,select,button{font:inherit;padding:10px;background:#243442;color:white;border:1px solid #52616e;border-radius:4px}button{cursor:pointer;background:#386a30}form,.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}input{flex:1;min-width:180px}article{padding:16px;background:#202b36;border:1px solid #394956;border-radius:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}article strong{display:block;font-size:28px}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:10px;border-bottom:1px solid #394956}th{background:#243442}.ERROR{color:#ff8181}.WARN{color:#ffd166}.INFO{color:#8ed15d}[hidden]{display:none!important}#notice{color:#ffd166}</style></head><body><header><h1>EIMP | Log Explorer</h1>UNIQ Production Support • HTTP access events and Java exception types</header><main><p><a href="/support.html">← Monitoring dashboard / Support login</a> · <a href="/simulator.html">Error simulator</a></p><p id="notice" role="status"></p><section id="panel" hidden><form id="search"><input id="keyword" aria-label="Keyword" placeholder="Search endpoint, status, exception, correlation ID" maxlength="200"><select id="level" aria-label="Severity"><option value="">All levels</option><option>INFO</option><option>WARN</option><option>ERROR</option></select><select id="minutes" aria-label="Time range"><option value="5">Last 5 minutes</option><option value="15" selected>Last 15 minutes</option><option value="30">Last 30 minutes</option><option value="60">Last hour</option><option value="1440">Last 24 hours</option></select><button>Search</button></form><div class="toolbar"><label><input type="checkbox" id="auto"> Auto refresh (10s)</label><button id="export">Export JSON</button></div><div id="summary" class="grid"></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><article><h2>HTTP status distribution</h2><div id="statusChart"></div></article><article><h2>Java exceptions</h2><div id="exceptionChart"></div></article><article><h2>Error trend (5-minute buckets)</h2><div id="trendChart"></div></article></div><p>Charts reflect returned search results only (maximum 500 events).</p><div style="overflow:auto"><table><thead><tr><th>Timestamp</th><th>Level</th><th>Method</th><th>Endpoint</th><th>HTTP</th><th>Duration ms</th><th>Exception type</th><th>Correlation ID</th></tr></thead><tbody id="rows"></tbody></table></div><p>Latest 500 matching events from the bounded in-memory access log. No request bodies or passwords are collected.</p></section></main><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EIMP Log Explorer</title><style>body{margin:0;background:#111820;color:#e1e8ef;font:14px system-ui}header{padding:20px;background:#202b36}h1{margin:0;color:#8ed15d}main{padding:20px;max-width:1500px;margin:auto}a{color:#8cc9ff}input,select,button{font:inherit;padding:10px;background:#243442;color:white;border:1px solid #52616e;border-radius:4px}button{cursor:pointer;background:#386a30}form,.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}input{flex:1;min-width:180px}article{padding:16px;background:#202b36;border:1px solid #394956;border-radius:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}article strong{display:block;font-size:28px}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:10px;border-bottom:1px solid #394956}th{background:#243442}.ERROR{color:#ff8181}.WARN{color:#ffd166}.INFO{color:#8ed15d}[hidden]{display:none!important}#notice{color:#ffd166}</style></head><body><header><h1>EIMP | Log Explorer</h1>UNIQ Production Support • HTTP access events and Java exception types</header><main><div id="investigate"></div>
+<script>
+(()=>{
+const root=document.querySelector('#investigate').attachShadow({mode:'open'})
+root.innerHTML=`<style>
+:host{display:block;margin:14px 0;color:#16334a;font:14px/1.55 system-ui}
+details{border:1px solid #b7cdd5;background:white;border-radius:9px;overflow:hidden}
+summary{cursor:pointer;background:#10334b;color:white;padding:13px 18px;font-weight:650}
+article{padding:16px}button,input,select,textarea{font:inherit;padding:7px;border:1px solid #adc3cc;border-radius:5px;min-width:0}
+button{cursor:pointer;color:#075952;background:#edf8f6}button:hover{background:#ccece6}
+.row{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}input{flex:1 1 260px}
+textarea{box-sizing:border-box;width:100%}small{color:#526979}
+#list{max-height:430px;overflow:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}
+section{padding:10px 0;border-bottom:1px solid #dae6eb}
+b{color:#096861}strong{color:#ad381e}#run{background:#08766a;color:white}
+</style>
+<details><summary>Investigate requests · Search across web and application logs</summary><article>
+<b>01 &nbsp; Start with a search in the main analyzer below.</b> Clear its filters to widen the search. This view uses those matching HTTP events only.
+<p><b>02 &nbsp; Add server evidence if needed.</b> Copy sanitized lines from the support terminal for the same incident window. Remove credentials, cookies and customer data first. Added lines stay in this tab and ignore the main time filter.</p>
+<select id="src" aria-label="Log file"><option>access.log</option><option>error.log</option><option>application.log</option><option>catalina.out</option></select>
+<textarea id="lines" rows="2" autocomplete="off" placeholder="Paste one event per line, up to 500 lines total"></textarea>
+<div class="row"><button id="add">Add lines</button><button id="clearAll">Clear local lines</button><span id="msg" role="status"></span></div>
+<b>03 &nbsp; Filter events or click an ID to trace it across sources.</b>
+<div class="row"><input id="query" aria-label="Investigation query" placeholder="status=5* path=/api/*"><button id="run">Search events</button><button id="reset">Reset filters</button></div>
+<small>Combine terms with spaces (AND). Use * for wildcards in fields. Plain words search raw text. Counts include separate lines for the same request.</small>
+<div id="quick" class="row"></div><div id="count" role="status"></div><div id="groups" class="row"></div>
+<div id="list"></div><button id="more">Show more</button>
+</article></details>`
+const get=id=>root.getElementById(id)
+let local=[],live=[],limit=50
+function normalize(e,source='http',raw=JSON.stringify(e)){
+ const field=keys=>raw.match(new RegExp('(?:^|[^a-zA-Z0-9_-])(?:'+keys+')["\\s]*[=:]\\s*"?([a-zA-Z0-9_./:@-]+)','i'))?.[1]
+ return {raw,source,id:e.requestId||e.correlationId||field('(?:x-)?(?:request|correlation)[_-]?id')||'',
+ status:String(e.status||field('status|httpStatus')||raw.match(/HTTP\/[\d.]+"\s+(\d{3})/)?.[1]||''),
+ path:e.path||e.endpoint||field('path|endpoint|uri')||raw.match(/(?:GET|POST|PUT|DELETE|PATCH) (\/\S*)/)?.[1]||'',
+ level:e.level||raw.match(/\b(ERROR|WARN|INFO|SEVERE|DEBUG)\b/i)?.[0]||'',
+ ms:Number(e.durationMs??field('durationMs'))}
+}
+function matches(e,t){
+ const m=t.match(/^(source|status|level|id|path|ms)(>=|<=|=|>|<)(.+)$/i)
+ if(!m)return e.raw.toLowerCase().includes(t.toLowerCase())
+ const [,key,op,v]=m,a=String(e[key.toLowerCase()])
+ if(op==='='){
+ if(key.toLowerCase()==='id'&&!v.includes('*'))return a===v
+ let rest=a.toLowerCase(),parts=v.toLowerCase().split('*')
+ if(parts.length===1)return rest===parts[0]
+ if(!rest.startsWith(parts[0]))return false
+ rest=rest.slice(parts.shift().length)
+ const end=parts.pop()
+ for(const part of parts){const i=rest.indexOf(part);if(i<0)return false;rest=rest.slice(i+part.length)}
+ return rest.endsWith(end)
+ }
+ if(!a||!Number.isFinite(+v))return false
+ return op==='>'?+a>+v:op==='<'?+a<+v:op==='>='?+a>=+v:+a<=+v
+}
+function button(parent,label,value){
+ const b=document.createElement('button');b.textContent=label
+ b.onclick=()=>{get('query').value=value;run()};parent.append(b)
+}
+for(const q of ['status=5*','status=4*','ms>=1000','level=ERROR','source=application.log'])button(get('quick'),q,q)
+function run(){limit=50;get('list').scrollTop=0;draw()}
+function draw(){
+ const q=get('query').value.trim().split(/\s+/)
+ const rows=live.concat(local).filter(e=>q.every(t=>matches(e,t)))
+ get('count').textContent=rows.length+' matches · '+live.length+' HTTP events loaded · '+local.length+' local lines'
+ get('groups').replaceChildren()
+ for(const k of ['source','status','level']){
+ const counts=new Map()
+ for(const e of rows)if(e[k])counts.set(e[k],(counts.get(e[k])||0)+1)
+ for(const [v,n] of [...counts].sort((a,b)=>b[1]-a[1]).slice(0,6))button(get('groups'),v+' · '+n,(q.join(' ')+' '+k+'='+v).trim())
+ }
+ const list=get('list');list.replaceChildren()
+ for(const e of rows.slice(0,limit)){
+ const row=document.createElement('section'),tag=document.createElement(+e.status>=500||e.level==='ERROR'?'strong':'b'),pre=document.createElement('pre')
+ tag.textContent=[e.source,e.status,e.level,Number.isFinite(e.ms)?e.ms+' ms':''].filter(Boolean).join(' · ')+'  '
+ row.append(tag);if(e.id&&e.id!=='-')button(row,'Trace '+e.id,'id='+e.id)
+ pre.textContent=e.raw;row.append(pre);list.append(row)
+ }
+ get('more').hidden=rows.length<=limit
+}
+get('add').onclick=()=>{
+ const lines=get('lines').value.split(/\r?\n/).filter(x=>x.trim())
+ if(!lines.length||lines.length+local.length>500||lines.some(x=>x.length>8192)){get('msg').textContent='Use 1–500 lines total, max 8192 characters each.';return}
+ local.push(...lines.map(s=>normalize({},get('src').value,s)));get('lines').value=get('msg').textContent='';run()
+}
+function clear(){local=[];get('lines').value=get('msg').textContent=get('query').value='';run()}
+get('clearAll').onclick=clear
+get('run').onclick=run
+get('query').onkeydown=e=>{if(e.key==='Enter')run()}
+get('reset').onclick=()=>{get('query').value='';run()}
+get('more').onclick=()=>{limit+=50;draw()}
+root.querySelector('details').ontoggle=draw
+window.addEventListener('pagehide',()=>{live=[];clear()})
+document.addEventListener('log-results',e=>{live=(e.detail||[]).map(x=>normalize(x));if(!e.detail)clear();else draw()})
+draw()
+})()
+</script>
+<p><a href="/support.html">← Monitoring dashboard / Support login</a> · <a href="/simulator.html">Error simulator</a></p><p id="notice" role="status"></p><section id="panel" hidden><form id="search"><input id="keyword" aria-label="Keyword" placeholder="Search endpoint, status, exception, correlation ID" maxlength="200"><select id="level" aria-label="Severity"><option value="">All levels</option><option>INFO</option><option>WARN</option><option>ERROR</option></select><select id="minutes" aria-label="Time range"><option value="5">Last 5 minutes</option><option value="15" selected>Last 15 minutes</option><option value="30">Last 30 minutes</option><option value="60">Last hour</option><option value="1440">Last 24 hours</option></select><button>Search</button></form><div class="toolbar"><label><input type="checkbox" id="auto"> Auto refresh (10s)</label><button id="export">Export JSON</button></div><div id="summary" class="grid"></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><article><h2>HTTP status distribution</h2><div id="statusChart"></div></article><article><h2>Java exceptions</h2><div id="exceptionChart"></div></article><article><h2>Error trend (5-minute buckets)</h2><div id="trendChart"></div></article></div><p>Charts reflect returned search results only (maximum 500 events).</p><div style="overflow:auto"><table><thead><tr><th>Timestamp</th><th>Level</th><th>Method</th><th>Endpoint</th><th>HTTP</th><th>Duration ms</th><th>Exception type</th><th>Correlation ID</th></tr></thead><tbody id="rows"></tbody></table></div><p>Latest 500 matching events from the bounded in-memory access log. No request bodies or passwords are collected.</p></section></main><script>
 const el=id=>document.getElementById(id);let events=[],busy=false;function note(s){el('notice').textContent=s}
-function chart(id,values){const root=el(id);root.replaceChildren();const entries=Object.entries(values);const max=Math.max(1,...entries.map(x=>x[1]));if(!entries.length){root.textContent='No matching events';return}for(const [name,count] of entries){const line=document.createElement('div'),label=document.createElement('div'),bar=document.createElement('div');label.textContent=name+' — '+count;bar.style.cssText='height:9px;background:#e68b59;border-radius:3px;margin:5px 0 12px;width:'+(count/max*100)+'%';line.append(label,bar);root.append(line)}}function drawCharts(){const statuses={},exceptions={},trend={};for(const e of events){statuses[e.status]=(statuses[e.status]||0)+1;if(e.exceptionType)exceptions[e.exceptionType]=(exceptions[e.exceptionType]||0)+1;if(e.status>=400){const t=Math.floor(new Date(e.timestamp).getTime()/300000)*300000;if(Number.isFinite(t))trend[t]=(trend[t]||0)+1}}chart('statusChart',statuses);chart('exceptionChart',exceptions);chart('trendChart',Object.fromEntries(Object.entries(trend).sort((a,b)=>Number(a[0])-Number(b[0])).map(([t,n])=>[new Date(Number(t)).toLocaleString(),n])))}async function load(){if(busy)return;busy=true;try{const q=new URLSearchParams({keyword:el('keyword').value,level:el('level').value,minutes:el('minutes').value});const r=await fetch('/api/support/logs?'+q,{cache:'no-store',credentials:'same-origin'});if(r.status===401){el('panel').hidden=true;events=[];el('rows').replaceChildren();el('summary').replaceChildren();note('Please sign in using the support dashboard link above.');return}if(!r.ok)throw Error('HTTP '+r.status);events=await r.json();drawCharts();el('panel').hidden=false;el('rows').replaceChildren();el('summary').replaceChildren();for(const [name,count] of Object.entries({Matches:events.length,Exceptions:events.filter(e=>e.exceptionType).length,INFO:events.filter(e=>e.level==='INFO').length,WARN:events.filter(e=>e.level==='WARN').length,ERROR:events.filter(e=>e.level==='ERROR').length})){const card=document.createElement('article'),n=document.createElement('strong');card.textContent=name;n.textContent=count;n.className=name;card.append(n);el('summary').append(card)}for(const e of events){const row=el('rows').insertRow();for(const v of [new Date(e.timestamp).toLocaleString(),e.level,e.method,e.endpoint,e.status,e.durationMs,e.exceptionType||"—",e.correlationId]){const td=row.insertCell();td.textContent=v}row.cells[1].className=e.level}note(events.length?'Search completed: '+events.length+' events':'No matching events. Generate requests using the customer portal.')}catch(e){note('Search failed: '+e.message)}finally{busy=false}}
+function chart(id,values){const root=el(id);root.replaceChildren();const entries=Object.entries(values);const max=Math.max(1,...entries.map(x=>x[1]));if(!entries.length){root.textContent='No matching events';return}for(const [name,count] of entries){const line=document.createElement('div'),label=document.createElement('div'),bar=document.createElement('div');label.textContent=name+' — '+count;bar.style.cssText='height:9px;background:#e68b59;border-radius:3px;margin:5px 0 12px;width:'+(count/max*100)+'%';line.append(label,bar);root.append(line)}}function drawCharts(){const statuses={},exceptions={},trend={};for(const e of events){statuses[e.status]=(statuses[e.status]||0)+1;if(e.exceptionType)exceptions[e.exceptionType]=(exceptions[e.exceptionType]||0)+1;if(e.status>=400){const t=Math.floor(new Date(e.timestamp).getTime()/300000)*300000;if(Number.isFinite(t))trend[t]=(trend[t]||0)+1}}chart('statusChart',statuses);chart('exceptionChart',exceptions);chart('trendChart',Object.fromEntries(Object.entries(trend).sort((a,b)=>Number(a[0])-Number(b[0])).map(([t,n])=>[new Date(Number(t)).toLocaleString(),n])))}async function load(){if(busy)return;busy=true;try{const q=new URLSearchParams({keyword:el('keyword').value,level:el('level').value,minutes:el('minutes').value});const r=await fetch('/api/support/logs?'+q,{cache:'no-store',credentials:'same-origin'});if(r.status===401){document.dispatchEvent(new CustomEvent('log-results',{detail:null}));el('panel').hidden=true;events=[];el('rows').replaceChildren();el('summary').replaceChildren();note('Please sign in using the support dashboard link above.');return}if(!r.ok)throw Error('HTTP '+r.status);events=await r.json();document.dispatchEvent(new CustomEvent('log-results',{detail:events}));drawCharts();el('panel').hidden=false;el('rows').replaceChildren();el('summary').replaceChildren();for(const [name,count] of Object.entries({Matches:events.length,Exceptions:events.filter(e=>e.exceptionType).length,INFO:events.filter(e=>e.level==='INFO').length,WARN:events.filter(e=>e.level==='WARN').length,ERROR:events.filter(e=>e.level==='ERROR').length})){const card=document.createElement('article'),n=document.createElement('strong');card.textContent=name;n.textContent=count;n.className=name;card.append(n);el('summary').append(card)}for(const e of events){const row=el('rows').insertRow();for(const v of [new Date(e.timestamp).toLocaleString(),e.level,e.method,e.endpoint,e.status,e.durationMs,e.exceptionType||"—",e.correlationId]){const td=row.insertCell();td.textContent=v}row.cells[1].className=e.level}note(events.length?'Search completed: '+events.length+' events':'No matching events. Generate requests using the customer portal.')}catch(e){document.dispatchEvent(new CustomEvent('log-results',{detail:null}));note('Search failed: '+e.message)}finally{busy=false}}
 el('search').onsubmit=e=>{e.preventDefault();load()};setInterval(()=>{if(el('auto').checked&&!document.hidden&&!el('panel').hidden)load()},10000);el('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(events,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='eimp-access-logs.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};load();
 </script></body></html>
