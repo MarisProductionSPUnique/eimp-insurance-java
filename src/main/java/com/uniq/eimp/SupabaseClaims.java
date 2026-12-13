@@ -59,7 +59,7 @@ class SupabaseClaims {
 
     ClaimController.Claim submit(long actor, String policy, LocalDate incident, BigDecimal amount, String description) {
         // Read the inserted row in a separate statement so it is visible after the function call.
-        try (var connection = DriverManager.getConnection(url, user, password)) {
+        try (var connection = DiagnosticEvents.jdbc("SUPABASE_CONNECT", () -> DriverManager.getConnection(url, user, password))) {
             connection.setAutoCommit(false);
             long id;
             try (var statement = connection.prepareStatement("select eimp_app.submit_customer_claim(?, ?, ?, ?, ?)")) {
@@ -68,17 +68,17 @@ class SupabaseClaims {
                 statement.setObject(3, incident);
                 statement.setBigDecimal(4, amount);
                 statement.setString(5, description);
-                try (var rows = statement.executeQuery()) {
+                try (var rows = DiagnosticEvents.jdbc("SQL_QUERY", statement::executeQuery)) {
                     if (!rows.next()) throw new SQLException("No claim identifier returned");
                     id = rows.getLong(1);
                 }
             }
             try (var statement = connection.prepareStatement(CLAIMS + " where c.claim_id=?")) {
                 statement.setLong(1, id);
-                try (var rows = statement.executeQuery()) {
+                try (var rows = DiagnosticEvents.jdbc("SQL_QUERY", statement::executeQuery)) {
                     if (!rows.next()) throw new SQLException("Submitted claim unavailable");
                     var result = claim(rows, actor);
-                    connection.commit();
+                    DiagnosticEvents.jdbc("TRANSACTION_COMMIT", () -> { connection.commit(); return null; });
                     return result;
                 }
             }
@@ -88,10 +88,10 @@ class SupabaseClaims {
     }
 
     private <T> List<T> query(String sql, long actor, Row<T> map) {
-        try (var connection = DriverManager.getConnection(url, user, password);
+        try (var connection = DiagnosticEvents.jdbc("SUPABASE_CONNECT", () -> DriverManager.getConnection(url, user, password));
              var statement = connection.prepareStatement(sql)) {
             statement.setLong(1, actor);
-            try (var rows = statement.executeQuery()) {
+            try (var rows = DiagnosticEvents.jdbc("SQL_QUERY", statement::executeQuery)) {
                 var records = new ArrayList<T>();
                 while (rows.next()) records.add(map.read(rows));
                 return records;
