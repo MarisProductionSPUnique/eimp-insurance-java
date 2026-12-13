@@ -33,8 +33,9 @@ public class TerminalLogFeedController {
     private static final int MAX_LINES = 500;
     private static final Pattern ROUTE = Pattern.compile("/[A-Za-z0-9_./{}*:\\-]{1,120}");
     private static final Pattern CLASS = Pattern.compile("[a-zA-Z_$][a-zA-Z0-9_.$]{0,119}");
+    private static final String REQUEST_ID = "(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})";
     private static final Pattern SERVICE_LINE = Pattern.compile(
-        "^([0-9TZ:+.\\-]{20,35}) (TRACE|DEBUG|INFO|WARN|ERROR) ([a-zA-Z0-9_.$]{1,150}) - (.*)$"
+        "^([0-9TZ:+.\\-]{20,35}) (TRACE|DEBUG|INFO|WARN|ERROR) ([a-zA-Z0-9_.$]{1,150})(?: requestId=(none|" + REQUEST_ID + "))? - (.*)$"
     );
     private static final Pattern TOMCAT_LIFECYCLE = Pattern.compile(
         "(?:Starting|Stopping) service \\[Tomcat\\]|Starting Servlet engine: \\[Apache Tomcat/[0-9.]+\\]"
@@ -131,8 +132,11 @@ public class TerminalLogFeedController {
         boolean tomcat = logger.startsWith("org.apache.catalina.") || logger.startsWith("org.apache.coyote.")
             || logger.startsWith("org.apache.tomcat.") || logger.endsWith(".TomcatWebServer");
         String safeLine = match.group(1) + " " + match.group(2) + " " + logger;
-        if (tomcat && TOMCAT_LIFECYCLE.matcher(match.group(4)).matches()) {
-            safeLine += " - " + match.group(4);
+        if (match.group(4) != null) safeLine += " requestId=" + match.group(4);
+        if ((tomcat && TOMCAT_LIFECYCLE.matcher(match.group(5)).matches())
+                || (logger.equals(DiagnosticEvents.class.getName()) && match.group(4) != null
+                    && !match.group(4).equals("none") && DiagnosticEvents.SAFE.matcher(match.group(5)).matches())) {
+            safeLine += " - " + match.group(5);
         }
         try {
             return new ServiceEvent(Instant.parse(match.group(1)), safeLine + "\n", tomcat);
