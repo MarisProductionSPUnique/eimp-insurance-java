@@ -84,6 +84,8 @@ def main():
                 assert status == 200
                 logs = json.loads(body)["logs"]
                 assert "requestId=" + failure_id in logs["application.log"]
+                assert any("requestId=" + "b" * 32 in line and "event=CONTROLLER_START" in line for line in logs["application.log"].splitlines())
+                assert any("requestId=" + failure_id in line and "event=CONTROLLER_END" in line and "status=500" in line for line in logs["application.log"].splitlines())
                 assert "status=500" in logs["application.log"]
                 assert "org.apache.catalina." in logs["catalina.out"]
                 assert PASSWORD not in body.decode()
