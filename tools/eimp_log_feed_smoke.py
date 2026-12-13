@@ -3,6 +3,7 @@
 import http.cookiejar
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -27,17 +28,19 @@ def main():
     }
     opener = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def request(path, *, key=None, data=None):
+    def request(path, *, key=None, data=None, rid=None, include_headers=False):
         headers = {"X-EIMP-Live-Log-Key": key} if key else {}
+        if rid is not None:
+            headers["X-Request-ID"] = rid
         if data is not None:
             headers["Content-Type"] = "application/json"
             data = json.dumps(data).encode()
         try:
             with opener.open(Request(HOST + path, data=data, headers=headers), timeout=3) as response:
-                return response.status, response.read()
+                return (response.status, response.read(), response.headers) if include_headers else (response.status, response.read())
         except HTTPError as error:
             with error:
-                return error.code, error.read()
+                return (error.code, error.read(), error.headers) if include_headers else (error.code, error.read())
 
     with tempfile.TemporaryDirectory(prefix="eimp-terminal-log-check-") as directory:
         log = Path(directory) / "eimp.log"
@@ -61,15 +64,26 @@ def main():
                 assert request("/api/support/login", data={
                     "username": "local-support-test", "password": PASSWORD,
                 })[0] == 200
-                assert request("/api/simulator/java/sql", data={})[0] == 500
+                status, _, headers = request("/api/health", rid="b" * 32, include_headers=True)
+                assert status == 200 and headers["X-Request-ID"] == "b" * 32
+                assert headers["X-Correlation-ID"] == "b" * 32
+                status, _, headers = request("/api/health", rid="invalid id", include_headers=True)
+                assert status == 200 and re.fullmatch(r"[0-9a-f-]{36}", headers["X-Request-ID"])
+                status, _, headers = request("/api/simulator/java/sql", data={}, include_headers=True)
+                assert status == 500
+                failure_id = headers["X-Request-ID"]
+                assert failure_id and headers["X-Correlation-ID"] == failure_id
                 status, body = request(ENDPOINT + "web", key=KEY)
                 assert status == 200
                 logs = json.loads(body)["logs"]
                 assert "method=GET path=/api/health status=200" in logs["access.log"]
+                assert "requestId=" + failure_id in logs["access.log"]
+                assert "requestId=" + failure_id in logs["error.log"]
                 assert "status=500" in logs["error.log"] and "exception=SQLException" in logs["error.log"]
                 status, body = request(ENDPOINT + "app", key=KEY)
                 assert status == 200
                 logs = json.loads(body)["logs"]
+                assert "requestId=" + failure_id in logs["application.log"]
                 assert "status=500" in logs["application.log"]
                 assert "org.apache.catalina." in logs["catalina.out"]
                 assert PASSWORD not in body.decode()
