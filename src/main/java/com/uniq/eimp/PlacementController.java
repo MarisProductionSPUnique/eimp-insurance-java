@@ -36,8 +36,10 @@ public class PlacementController {
   return DriverManager.getConnection(url,user,password);
  }
  private static final String TABLE="uniq_placement.placement_record";
- private static final String COLS="placement_month,student_name,degree,graduation_year,interviews_attended,placed_company,previous_ctc,offered_ctc,placement_type,offer_date,joining_date,offer_status,designation,work_location,notes";
- private static final Set<String> DATES=Set.of("placement_month","offer_date","joining_date");
+ private static final String COLS="placement_month,student_name,degree,graduation_year,interviews_attended,placed_company,previous_ctc,offered_ctc,placement_type,offer_date,joining_date,offer_status,designation,work_location,notes,training_batch,placement_branch";
+ private static final Set<String> DATES=Set.of("placement_month","offer_date","joining_date","training_batch");
+ private static final Set<String> PLACEMENT_BRANCHES=Set.of("Trichy","Chennai","Madurai");
+ private static final Set<String> NEW_FIELDS=Set.of("training_batch","placement_branch");
  private static final Set<String> INTS=Set.of("graduation_year","interviews_attended");
  private static final Set<String> NUMS=Set.of("previous_ctc","offered_ctc");
  @GetMapping("/records")
@@ -59,17 +61,17 @@ public class PlacementController {
   authorize(supplied,response);return save(id,row);
  }
  private Map<String,String> save(UUID id,Map<String,Object> row){
-  var fields=COLS.split(",");
+  var fields=Arrays.stream(COLS.split(",")).filter(f->id==null||!NEW_FIELDS.contains(f)||row.containsKey(f)).toArray(String[]::new);
   var vals=new ArrayList<Object>();
   try{
    for(String f:fields){
     Object raw=row.get(f);String v=raw==null?"":raw.toString().trim();
     if(v.length()>4000)throw new IllegalArgumentException();
     if(v.isEmpty()){if(f.equals("student_name")||f.equals("offered_ctc"))throw new IllegalArgumentException();vals.add(null);continue;}
-    if(DATES.contains(f)){var d=LocalDate.parse(v);if(f.equals("placement_month")&&d.getDayOfMonth()!=1)throw new IllegalArgumentException();vals.add(d);}
+    if(DATES.contains(f)){var d=LocalDate.parse(v);if((f.equals("placement_month")||f.equals("training_batch"))&&d.getDayOfMonth()!=1)throw new IllegalArgumentException();vals.add(d);}
     else if(INTS.contains(f)){int n=Integer.parseInt(v);if(n<0||f.equals("graduation_year")&&(n<1900||n>2100))throw new IllegalArgumentException();vals.add(n);}
     else if(NUMS.contains(f)){var n=new BigDecimal(v);if(n.signum()<0||f.equals("offered_ctc")&&n.signum()==0||n.scale()>2||n.precision()>14)throw new IllegalArgumentException();vals.add(n);}
-    else {if(f.equals("student_name")&&v.length()>200)throw new IllegalArgumentException();vals.add(v);}
+    else {if(f.equals("student_name")&&v.length()>200||f.equals("placement_branch")&&!PLACEMENT_BRANCHES.contains(v))throw new IllegalArgumentException();vals.add(v);}
    }
   }catch(RuntimeException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid placement fields");}
   String sql=id==null?"insert into "+TABLE+"("+COLS+") values ("+String.join(",",Collections.nCopies(fields.length,"?"))+") returning id":"update "+TABLE+" set "+String.join("=?,",fields)+"=?,updated_at=now() where id=? returning id";
